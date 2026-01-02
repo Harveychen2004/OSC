@@ -1,0 +1,21 @@
+# 常规插件
+.DS_Store
+.vscode
+
+# 规范文档（PDF）
+specification.pdf
+
+# sub 目录中 C 文件编译后生成的文件
+# 目标文件（.o 文件）
+sub/*.o
+
+# 测试可执行文件
+sub/*.tests
+
+# 测试标记文件
+sub/*.tested
+
+# 主可执行文件
+sub/coursework
+
+# 注意：coursework.tar.gz 不应该被忽略，因为它是提交文件
