@@ -4,23 +4,48 @@
 #include "evaluator.h"
 #include "priority_queue.h"
 
+// 进程 ID 类型
 typedef unsigned int ProcessIdT;
 
+// 进程状态枚举
 typedef enum ProcessState {
-  unallocated,
-  ready,
-  running,
-  blocked,
-  terminated
+  unallocated,  // 未分配（空闲的进程槽）
+  ready,        // 就绪（等待被调度执行）
+  running,      // 运行中（正在 CPU 上执行）
+  blocked,      // 阻塞（等待 I/O 事件）
+  terminated    // 已终止
 } ProcessStateT;
 
+// 启动模拟器
+// 参数: threads - 工作线程的数量
+//      max_processes - 最大进程数量
+//      max_priority_level - 最大优先级级别
 void simulator_start(int threads, int max_processes, PriorityT max_priority_level);
+
+// 停止模拟器并清理所有资源
+// 需要停止所有线程，清理所有进程，释放所有资源
 void simulator_stop();
 
+// 创建一个新进程
+// 参数: code - 要执行的代码（EvaluatorCodeT）
+// 返回: 新创建的进程 ID
 ProcessIdT simulator_create_process(EvaluatorCodeT const code);
+
+// 等待指定进程终止
+// 参数: pid - 要等待的进程 ID
+// 如果进程已经终止，立即返回；否则阻塞等待
 void simulator_wait(ProcessIdT pid);
+
+// 处理 I/O 事件
+// 唤醒一个阻塞的进程，将其移回就绪队列
 void simulator_event();
+
+// 处理 I/O 终止事件
+// 唤醒所有阻塞的进程，使它们终止
 void simulator_event_terminate();
+
+// 提升一个低优先级进程的优先级
+// 由 booster_daemon 定期调用
 void simulator_boost_priority();
 
 #endif

@@ -3,45 +3,72 @@
 
 #include <stddef.h>
 
+// 双向链表节点结构体
+// 使用哨兵节点（sentinel）实现循环双向链表
 typedef struct List {
-  struct List* pred;
-  struct List* succ;
-  unsigned int value;
+  struct List* pred;      // 前驱节点指针
+  struct List* succ;      // 后继节点指针
+  unsigned int value;     // 节点存储的值
 } ListT;
 
-// Construct an empty list
+// 创建一个空链表（返回哨兵节点）
+// 返回: 指向哨兵节点的指针
 ListT* list_create();
-// Destroy a list and free all its memory
+
+// 销毁链表并释放所有内存
+// 参数: list - 要销毁的链表（哨兵节点）
 void list_destroy(ListT* list);
 
-// Prepend value to the front of the list
+// 在链表前端插入值
+// 参数: list - 链表（哨兵节点）
+//      value - 要插入的值
 void list_prepend(ListT* list, unsigned int value);
 
-// Append value to the end of the list
+// 在链表末尾插入值
+// 参数: list - 链表（哨兵节点）
+//      value - 要插入的值
 void list_append(ListT* list, unsigned int value);
 
-// Remove the node from the list, and free its memory
+// 从链表中移除指定节点并释放其内存
+// 参数: list - 链表（哨兵节点）
+//      node - 要移除的节点（不能是哨兵节点）
 void list_remove(ListT* list, struct List* node);
 
-// Test if the list is empty in constant time
+// 检查链表是否为空（常数时间复杂度）
+// 参数: list - 链表（哨兵节点）
+// 返回: 1 如果为空，0 如果不为空
 int list_empty(ListT* list);
 
-// Calculate the list length in linear time
+// 计算链表长度（线性时间复杂度）
+// 参数: list - 链表（哨兵节点）
+// 返回: 链表中元素的数量
 size_t list_length(ListT* list);
 
-// Find the first occurrence
+// 查找链表中第一个匹配值的节点
+// 参数: list - 链表（哨兵节点）
+//      value - 要查找的值
+// 返回: 指向匹配节点的指针，如果未找到返回 NULL
 struct List* list_find_first(ListT* list, unsigned int value);
 
-// Find the last occurrence
+// 查找链表中最后一个匹配值的节点
+// 参数: list - 链表（哨兵节点）
+//      value - 要查找的值
+// 返回: 指向匹配节点的指针，如果未找到返回 NULL
 struct List* list_find_last(ListT* list, unsigned int value);
 
-// Remove the first element - undefined if absent
+// 移除并返回链表第一个元素（如果链表为空行为未定义）
+// 参数: list - 链表（哨兵节点）
+// 返回: 被移除元素的值
 unsigned int list_pop_front(ListT* list);
 
-// Remove the last element - undefined if absent
+// 移除并返回链表最后一个元素（如果链表为空行为未定义）
+// 参数: list - 链表（哨兵节点）
+// 返回: 被移除元素的值
 unsigned int list_pop_back(ListT* list);
 
-// Run action on each element of the list
+// 对链表中的每个元素执行指定操作
+// 参数: list - 链表（哨兵节点）
+//      action - 对每个元素执行的函数指针
 void list_for_each(ListT* list, void (*action)(unsigned int*));
 
 #endif
