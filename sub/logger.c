@@ -43,9 +43,14 @@ void logger_write(char const* message) {
     assert(message != NULL);
     // 如果日志流未启用，直接返回
     if (!logger_stream_enabled) { return; }
-    pthread_mutex_lock(&logger_mutex);
+    
+    // 在锁外获取时间和格式化（使用线程安全的 localtime_r）
     time_t now = time(NULL);
-    struct tm *tm_now = localtime(&now);
+    struct tm tm_result;
+    struct tm *tm_now = localtime_r(&now, &tm_result);  // 线程安全版本，使用本地缓冲区
+    
+    // 只在锁内进行需要同步的操作：递增计数器、输出
+    pthread_mutex_lock(&logger_mutex);
     message_counter++;
     fprintf(stdout, "%llu : %02d:%02d:%02d : [Log] %s\n", message_counter, tm_now->tm_hour, tm_now->tm_min, tm_now->tm_sec, message);
     pthread_mutex_unlock(&logger_mutex);
@@ -57,10 +62,15 @@ void debug_write(char const* message) {
     assert(message != NULL);
     // 如果调试流未启用，直接返回
     if (!debug_stream_enabled) { return; }
+    
+    // 在锁外获取时间和格式化（使用线程安全的 localtime_r）
+    time_t now = time(NULL);
+    struct tm tm_result;
+    struct tm *tm_now = localtime_r(&now, &tm_result);  // 线程安全版本，使用本地缓冲区
+    
+    // 只在锁内进行需要同步的操作：递增计数器、输出
     pthread_mutex_lock(&logger_mutex);
     message_counter++;
-    time_t now = time(NULL);
-    struct tm *tm_now = localtime(&now);
     fprintf(stdout, "%llu : %02d:%02d:%02d : [Debug] %s\n", message_counter, tm_now->tm_hour, tm_now->tm_min, tm_now->tm_sec, message);
     pthread_mutex_unlock(&logger_mutex);
 }
@@ -71,10 +81,15 @@ void priority_write(char const* message) {
     assert(message != NULL);
     // 如果优先级流未启用，直接返回
     if (!priority_stream_enabled) { return; }
+    
+    // 在锁外获取时间和格式化（使用线程安全的 localtime_r）
+    time_t now = time(NULL);
+    struct tm tm_result;
+    struct tm *tm_now = localtime_r(&now, &tm_result);  // 线程安全版本，使用本地缓冲区
+    
+    // 只在锁内进行需要同步的操作：递增计数器、输出
     pthread_mutex_lock(&logger_mutex);
     message_counter++;
-    time_t now = time(NULL);
-    struct tm *tm_now = localtime(&now);
     fprintf(stdout, "%llu : %02d:%02d:%02d : [Priority] %s\n", message_counter, tm_now->tm_hour, tm_now->tm_min, tm_now->tm_sec, message);
     pthread_mutex_unlock(&logger_mutex);
 }

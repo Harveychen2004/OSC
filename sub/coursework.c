@@ -69,6 +69,8 @@ int main(int argc, char* argv[]) {
   // 启动日志系统
   logger_start(logger_stream, debug_stream, priority_stream);
   logger_write("Starting simulator");
+  // debug_write("Starting simulator");
+  // priority_write("Starting simulator");
   
   // 启动模拟器
   simulator_start(SIMULATOR_THREADS, SIMULATOR_MAX_PROCESSES, SIMULATOR_MAX_PRIORITY_LEVEL);
@@ -90,7 +92,7 @@ int main(int argc, char* argv[]) {
   
   // 停止日志系统
   logger_write("Stopping simulator");
-  logger_stop();
+  logger_stop(); 
 
   return 0;
 }
