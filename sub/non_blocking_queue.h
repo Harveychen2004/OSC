@@ -9,7 +9,6 @@
 typedef struct NonBlockingQueue {
   ListT* list_ptr;        // 指向链表（哨兵节点）的指针
   pthread_mutex_t mutex;  // 互斥锁，保护队列操作的线程安全
-  // remove_me 已移除：结构体现在有多个字段，不再需要占位符
 } NonBlockingQueueT;
 
 // 创建并初始化非阻塞队列
