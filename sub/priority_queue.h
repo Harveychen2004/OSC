@@ -1,14 +1,27 @@
 #ifndef _NON_BLOCKING_QUEUE_SET_H_
 #define _NON_BLOCKING_QUEUE_SET_H_
 
+#ifndef MAX_WAITING_THREADS
+#define MAX_WAITING_THREADS 1000  // 假设最多有 1000 个线程在等待
+#endif
+
+#ifndef MAX_PRIORITY_LEVELS
+#define MAX_PRIORITY_LEVELS 10  // 假设最多有 10 个优先级级别
+#endif
+
 #include "list.h"
+#include <semaphore.h>
+#include "blocking_queue.h"
+
 
 // 优先级队列结构体
 // 包含多个子队列，每个子队列对应一个优先级级别
 // 高优先级的元素会先被弹出
 typedef struct PriorityQueue {
-  /* Add fields as needed */
-  int remove_me; // Added to silence empty structure compiler warning
+  unsigned int num_priority_levels; // 优先级队列的数量（优先级级别的数量）
+  BlockingQueueT* queues[MAX_PRIORITY_LEVELS]; // 优先级队列数组
+  sem_t sem;                        // 优先级队列自己的信号量，用于阻塞等待
+  int terminated;                   // 表示优先级队列是否被终止
 } PriorityQueueT;
 
 // 优先级类型：无符号整数，数值越小优先级越高（或根据实现而定）
@@ -33,7 +46,7 @@ void priority_queue_push(PriorityQueueT* priority_queue, PriorityT level, unsign
 // 从优先级队列中弹出一个值（从最高优先级的非空队列中弹出）
 // 参数: queue - 目标优先级队列
 //      value - 用于存储弹出值的指针
-// 返回: 1 如果成功弹出值，0 如果所有队列都为空
+// 返回: 0 如果成功弹出值，1 如果所有队列都为空
 int priority_queue_pop(PriorityQueueT* queue, unsigned int* value);
 
 // 检查优先级队列是否为空（所有子队列都为空）
