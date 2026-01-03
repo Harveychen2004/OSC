@@ -12,7 +12,6 @@ void non_blocking_queue_create(NonBlockingQueueT* queue) {
   queue->list_ptr = list_create();
   // 初始化互斥锁，保护队列操作的线程安全
   pthread_mutex_init(&queue->mutex, NULL);
-  queue->remove_me = 0;
 }
 
 // 销毁非阻塞队列并释放所有资源
@@ -23,7 +22,6 @@ void non_blocking_queue_destroy(NonBlockingQueueT* queue) {
   list_destroy(queue->list_ptr);
   // 销毁互斥锁
   pthread_mutex_destroy(&queue->mutex);
-  queue->remove_me = 0;
   // 注意：不在这里 free(queue)，由调用者负责释放结构体本身
 }
 
