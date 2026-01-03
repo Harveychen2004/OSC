@@ -5,7 +5,6 @@
 
 // 终止队列：唤醒所有等待的线程
 // 通过多次调用 sem_post 来唤醒所有等待的线程（最多唤醒 MAX_WAITING_THREADS 个）
-#define MAX_WAITING_THREADS 1000  // 假设最多有 1000 个线程在等待
 void blocking_queue_terminate(BlockingQueueT* queue) {
   assert(queue);
   pthread_mutex_lock(&queue->mutex);

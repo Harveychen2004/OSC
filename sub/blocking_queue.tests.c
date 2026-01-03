@@ -6,13 +6,6 @@
 #include <pthread.h>
 #include <unistd.h>
 
-// 用于 test_terminate2 的线程函数：尝试从空队列中 pop（会阻塞）
-typedef struct {
-  BlockingQueueT* queue;
-  int pop_result;  // 存储 pop 的返回值
-  int ready;       // 表示线程已准备好并开始等待
-} ThreadData;
-
 void test_success_example() {
   // Example of a simple successful test
   assert(0 == 0);
@@ -88,11 +81,12 @@ void test_terminate1() {
 
 void* blocking_pop_thread(void* arg) {
   ThreadData* data = (ThreadData*)arg;
+  BlockingQueueT* queue = (BlockingQueueT*)data->queue;  // 转换为具体类型
   unsigned int value;
   // 标记线程已准备好并开始等待
   data->ready = 1;
   // 从空队列中 pop，应该阻塞等待
-  data->pop_result = blocking_queue_pop(data->queue, &value);
+  data->result = blocking_queue_pop(queue, &value);
   // return NULL to indicates thread execution success
   return NULL;
 }
@@ -108,8 +102,8 @@ void test_terminate2() {
   
   // 准备线程数据
   ThreadData data;
-  data.queue = queue;
-  data.pop_result = -1;  // 初始化为无效值
+  data.queue = queue;  // 使用 void* 存储 BlockingQueueT*
+  data.result = -1;    // 初始化为无效值
   data.ready = 0;
   
   // 创建工作线程，该线程会在空队列上阻塞等待
@@ -135,7 +129,7 @@ void test_terminate2() {
   
   // 验证：线程应该被唤醒，并且 pop 返回非零（失败）
   // 根据规范，terminate 后 pop 应该失败并返回非零
-  assert(data.pop_result != 0);
+  assert(data.result != 0);
   
   // 验证队列仍然为空（terminate 不会改变队列内容）
   assert(blocking_queue_empty(queue));

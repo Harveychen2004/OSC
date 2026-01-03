@@ -13,4 +13,13 @@ void* checked_malloc(size_t size);
 // 参数: addr - 要释放的内存地址（不能为 NULL）
 void checked_free(void* addr);
 
+// 通用的线程数据结构
+// 用于在线程测试中传递数据
+// 可以存储队列指针、操作结果和线程状态标志
+typedef struct {
+  void* queue;      // 队列指针（可以是 BlockingQueueT*、NonBlockingQueueT* 等）
+  int result;       // 存储操作的返回值（如 pop 的结果）
+  int ready;        // 表示线程已准备好并开始等待的标志
+} ThreadData;
+
 #endif
