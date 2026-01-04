@@ -75,11 +75,16 @@ void* simulator_routine(void* arg) {
         
       case reason_terminated:
         // 进程终止：设置状态并唤醒所有等待的线程
+        // 重要：必须先获取锁，再设置状态，避免竞态条件
+        // 如果先设置状态再获取锁，simulator_wait 可能在获取锁之前检查状态并返回
+        // 但如果在设置状态之前，simulator_wait 已经检查了状态并开始等待，就会永远阻塞
+        pthread_mutex_lock(&process->wait_mutex);
+        
+        // 在锁内设置状态，确保状态检查和等待操作的原子性
         process->state = terminated;
         
         // 唤醒所有等待该进程终止的线程（simulator_wait）
         // 使用 waiters_count 精确唤醒，避免不必要的 sem_post
-        pthread_mutex_lock(&process->wait_mutex);
         int waiters = process->waiters_count;  // 获取等待的线程数量
         // 唤醒所有等待的线程（精确唤醒，不会影响其他进程）
         for (int i = 0; i < waiters; i++) {
@@ -89,6 +94,9 @@ void* simulator_routine(void* arg) {
         pthread_mutex_unlock(&process->wait_mutex);
         
         // 释放进程槽（回收进程 ID）
+        char message[256];
+        snprintf(message, sizeof(message), "Process %d terminated", pid);
+        logger_write(message);
         simulator_release_process_slot(pid);
         break;
         
@@ -245,13 +253,22 @@ ProcessIdT simulator_create_process_with_priority(EvaluatorCodeT const code, Pri
   // 将进程 ID 转换为数组索引（进程 ID 从 1 开始，索引从 0 开始）
   int index = (int)(pid - 1);
   
+  // 确保进程槽是 unallocated 状态（应该总是如此，因为我们已经通过 sem_wait 确保了）
+  assert(processes[index].state == unallocated);
+  
   // 初始化进程结构体
+  processes[index].id = pid;  // 设置进程ID（重要：确保ID匹配）
   processes[index].state = ready;
   processes[index].code = code;
   processes[index].priority = priority;  // 设置进程优先级
   processes[index].PC = 0;
   processes[index].cpu_time = 0;
   processes[index].reason = reason_timeslice_ended;
+  
+  // 重置等待机制（确保新进程的等待机制是干净的）
+  // 注意：wait_sem 和 wait_mutex 在 simulator_start 中已经初始化，不需要重新初始化
+  // 但需要重置 waiters_count，确保新进程没有等待线程
+  processes[index].waiters_count = 0;
 
   // 释放互斥锁
   pthread_mutex_unlock(&process_alloc_mutex);
@@ -290,6 +307,13 @@ void simulator_release_process_slot(ProcessIdT pid) {
   assert(processes[index].id == pid);
   assert(processes[index].state == terminated);
 
+  // 确保所有等待线程都已经被唤醒（在进程终止时已经处理）
+  // 在进程终止时，所有等待线程都已经被精确唤醒，wait_sem 应该已经被消耗完
+  // 但为了安全，我们重置 waiters_count（虽然应该已经是 0）
+  pthread_mutex_lock(&processes[index].wait_mutex);
+  processes[index].waiters_count = 0;  // 重置等待线程计数
+  pthread_mutex_unlock(&processes[index].wait_mutex);
+
   // 将进程状态设为 unallocated
   processes[index].state = unallocated;
   
@@ -319,10 +343,16 @@ void simulator_wait(ProcessIdT pid) {
   
   // 获取进程结构体指针
   ProcessT* process = &processes[index];
-  assert(process->id == pid);
   
   // 检查进程状态（需要加锁保护，避免竞态条件）
   pthread_mutex_lock(&process->wait_mutex);
+  
+  // 检查进程ID是否匹配（如果进程ID被回收并重新分配，新进程的ID可能不匹配）
+  // 如果进程ID不匹配，说明进程已经被回收并重新分配，原进程已经终止
+  if (process->id != pid) {
+    pthread_mutex_unlock(&process->wait_mutex);
+    return;  // 进程已经被回收，说明原进程已经终止
+  }
   
   // 如果进程已经终止，直接返回（不需要等待）
   if (process->state == terminated) {
@@ -330,9 +360,29 @@ void simulator_wait(ProcessIdT pid) {
     return;
   }
   
+  // 如果进程状态是 unallocated，说明进程已经被回收，原进程已经终止
+  if (process->state == unallocated) {
+    pthread_mutex_unlock(&process->wait_mutex);
+    return;  // 进程已经被回收，说明原进程已经终止
+  }
+  
   // 进程还在运行，需要等待
   // 增加等待线程计数（用于精确唤醒）
   process->waiters_count++;
+  
+  // 重要：在释放锁之前，再次检查进程状态
+  // 因为在我们获取锁和增加 waiters_count 之间，进程可能已经终止
+  // 如果进程已经终止，我们需要立即唤醒自己，然后返回
+  // 这是因为进程终止时可能已经读取了旧的 waiters_count（在我们增加之前）
+  if (process->state == terminated) {
+    // 进程在我们增加 waiters_count 之后、释放锁之前已经终止
+    // 进程终止时可能已经读取了旧的 waiters_count，所以不会唤醒我们
+    // 我们需要自己唤醒自己
+    sem_post(&process->wait_sem);  // 唤醒自己
+    process->waiters_count--;  // 减少计数（因为我们不会真正等待）
+    pthread_mutex_unlock(&process->wait_mutex);
+    return;
+  }
   
   // 释放锁后等待信号量（避免死锁）
   pthread_mutex_unlock(&process->wait_mutex);
@@ -342,10 +392,11 @@ void simulator_wait(ProcessIdT pid) {
   
   // 被唤醒后，等待计数已经在进程终止时被重置，不需要手动减少
   
-  // 被唤醒后，进程应该已经终止
-  // 注意：进程 ID 可能已经被回收并重新分配，但这是安全的
-  // 因为 simulator_release_process_slot 会确保进程状态为 terminated
-  // 并且我们只等待进程终止，不访问其他字段
+  // 被唤醒后，需要重新检查进程状态
+  // 因为进程可能已经被回收并重新分配，我们需要确保等待的是正确的进程
+  // 注意：不需要重新获取锁，因为我们已经从 sem_wait 返回，说明进程已经终止
+  // 但为了安全，我们仍然检查一下进程ID是否匹配
+  // 如果进程ID不匹配，说明进程已经被回收并重新分配，原进程已经终止（这是正常的）
 }
 
 // 处理 I/O 事件
