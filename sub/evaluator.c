@@ -83,7 +83,7 @@ EvaluatorResultT implementation_infinite_loop(unsigned int PC, unsigned int unus
 }
 
 // 无限循环进程的全局常量
-// 使用 implementation_infinite_loop 作为实现，参数为 0（未使用）
+// 使用 implementation_infinite_loop 作为实现（code）
 EvaluatorCodeT const evaluator_infinite_loop = { implementation_infinite_loop, 0}; 
 
 // 可能阻塞的进程的实现函数

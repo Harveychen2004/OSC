@@ -3,6 +3,7 @@
 
 #include "evaluator.h"
 #include "priority_queue.h"
+#include <pthread.h>
 
 // 进程 ID 类型
 typedef unsigned int ProcessIdT;
@@ -15,6 +16,27 @@ typedef enum ProcessState {
   blocked,      // 阻塞（等待 I/O 事件）
   terminated    // 已终止
 } ProcessStateT;
+
+// 进程结构体
+typedef struct Process {
+  ProcessIdT id;          // 进程 ID
+  ProcessStateT state;    // 进程状态
+  EvaluatorCodeT code;  // 要执行的代码
+  unsigned int PC;      // 程序计数器
+  unsigned int cpu_time;  // 本次执行使用的 CPU 时间（抽象单位）
+  ReasonT reason;         // 停止执行的原因
+} ProcessT;
+
+static PriorityQueueT ready_queue;
+static PriorityQueueT blocked_queue;
+static ProcessT* processes;
+static pthread_t* worker_threads;  // 工作线程数组（pthread_t 是值类型，不是指针）
+static int* thread_ids;             // 线程标识号数组（用于传递给线程函数）
+
+static int max_processes; 
+static int num_worker_threads;
+
+static PriorityT max_priority_level;
 
 // 启动模拟器
 // 参数: threads - 工作线程的数量
@@ -47,5 +69,10 @@ void simulator_event_terminate();
 // 提升一个低优先级进程的优先级
 // 由 booster_daemon 定期调用
 void simulator_boost_priority();
+
+// 工作线程函数
+// 参数: arg - 指向线程标识号的指针（会被转换为 int）
+// 返回: NULL
+void* simulator_routine(void* arg);
 
 #endif
