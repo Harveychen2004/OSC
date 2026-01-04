@@ -3,7 +3,9 @@
 
 #include "evaluator.h"
 #include "priority_queue.h"
+#include "non_blocking_queue.h"
 #include <pthread.h>
+#include <semaphore.h>
 
 // 进程 ID 类型
 typedef unsigned int ProcessIdT;
@@ -37,6 +39,12 @@ static int max_processes;
 static int num_worker_threads;
 
 static PriorityT max_priority_level;
+static sem_t available_process_slots;
+static pthread_mutex_t process_alloc_mutex;
+
+// 空闲进程 ID 队列（用于 O(1) 时间复杂度的分配和释放）
+// 直接存储进程 ID（1 到 max_processes），而不是索引
+static NonBlockingQueueT free_process_ids;
 
 // 启动模拟器
 // 参数: threads - 工作线程的数量
@@ -74,5 +82,11 @@ void simulator_boost_priority();
 // 参数: arg - 指向线程标识号的指针（会被转换为 int）
 // 返回: NULL
 void* simulator_routine(void* arg);
+
+// 释放进程槽（内部辅助函数）
+// 当进程终止时调用，将进程状态设为 unallocated 并释放槽位
+// 这样进程 ID 就可以被重新使用了
+// 参数: pid - 要释放的进程 ID
+void simulator_release_process_slot(ProcessIdT pid);
 
 #endif
