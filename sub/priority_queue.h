@@ -2,7 +2,7 @@
 #define _NON_BLOCKING_QUEUE_SET_H_
 
 #ifndef MAX_WAITING_THREADS
-#define MAX_WAITING_THREADS 1000  // 假设最多有 1000 个线程在等待
+#define MAX_WAITING_THREADS 100  // 假设最多有 100 个线程在等待
 #endif
 
 #ifndef MAX_PRIORITY_LEVELS

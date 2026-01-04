@@ -23,22 +23,26 @@ typedef enum ProcessState {
 typedef struct Process {
   ProcessIdT id;          // 进程 ID
   ProcessStateT state;    // 进程状态
+  PriorityT priority;     // 进程优先级
   EvaluatorCodeT code;  // 要执行的代码
   unsigned int PC;      // 程序计数器
   unsigned int cpu_time;  // 本次执行使用的 CPU 时间（抽象单位）
   ReasonT reason;         // 停止执行的原因
+  sem_t wait_sem;         // 信号量：用于 simulator_wait 等待进程终止
+  pthread_mutex_t wait_mutex;  // 互斥锁：保护进程状态的检查和修改
+  int waiters_count;      // 等待该进程终止的线程数量（用于精确唤醒）
 } ProcessT;
 
-static PriorityQueueT ready_queue;
-static PriorityQueueT blocked_queue;
+static PriorityQueueT ready_queue;   // 就绪队列：使用优先级队列实现优先级调度
+static PriorityQueueT blocked_queue; // 阻塞队列：使用优先级队列存储等待 I/O 的进程（也支持优先级）
 static ProcessT* processes;
-static pthread_t* worker_threads;  // 工作线程数组（pthread_t 是值类型，不是指针）
-static int* thread_ids;             // 线程标识号数组（用于传递给线程函数）
 
+static int* thread_ids;             // 线程标识号数组（用于传递给线程函数）
+static pthread_t* worker_threads;  // 工作线程数组（pthread_t 是值类型，不是指针）
 static int max_processes; 
 static int num_worker_threads;
-
 static PriorityT max_priority_level;
+
 static sem_t available_process_slots;
 static pthread_mutex_t process_alloc_mutex;
 
@@ -56,9 +60,16 @@ void simulator_start(int threads, int max_processes, PriorityT max_priority_leve
 // 需要停止所有线程，清理所有进程，释放所有资源
 void simulator_stop();
 
-// 创建一个新进程
+// 创建一个新进程（带优先级）
+// 参数: code - 要执行的代码（EvaluatorCodeT）
+//      priority - 进程的初始优先级
+// 返回: 新创建的进程 ID
+ProcessIdT simulator_create_process_with_priority(EvaluatorCodeT const code, PriorityT priority);
+
+// 创建一个新进程（默认优先级为 0）
 // 参数: code - 要执行的代码（EvaluatorCodeT）
 // 返回: 新创建的进程 ID
+// 注意: 这是 simulator_create_process_with_priority 的便捷版本，默认优先级为 0
 ProcessIdT simulator_create_process(EvaluatorCodeT const code);
 
 // 等待指定进程终止

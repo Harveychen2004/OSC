@@ -74,6 +74,9 @@ int main(int argc, char* argv[]) {
   
   // 启动模拟器
   simulator_start(SIMULATOR_THREADS, SIMULATOR_MAX_PROCESSES, SIMULATOR_MAX_PRIORITY_LEVEL);
+
+  // ProcessIdT pid = simulator_create_process(evaluator_terminates_after(5));
+  // simulator_wait(pid);
   
   // 启动事件源（定期发送 I/O 事件）
   event_source_start(EVENT_SOURCE_INTERVAL);
