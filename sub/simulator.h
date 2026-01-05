@@ -23,7 +23,8 @@ typedef enum ProcessState {
 typedef struct Process {
   ProcessIdT id;          // 进程 ID
   ProcessStateT state;    // 进程状态
-  PriorityT priority;     // 进程优先级
+  PriorityT priority;     // 进程当前优先级（可能被提升）
+  PriorityT initial_priority;  // 进程初始优先级（用于恢复）
   EvaluatorCodeT code;  // 要执行的代码
   unsigned int PC;      // 程序计数器
   unsigned int cpu_time;  // 本次执行使用的 CPU 时间（抽象单位）

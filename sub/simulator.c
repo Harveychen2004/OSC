@@ -62,7 +62,8 @@ void* simulator_routine(void* arg) {
     // 根据执行结果处理进程
     switch (result.reason) {
       case reason_timeslice_ended:
-        // 时间片结束：重新加入就绪队列（Round Robin 调度）
+        // 时间片结束：恢复初始优先级，然后重新加入就绪队列（Round Robin 调度）
+        process->priority = process->initial_priority;  // 恢复初始优先级
         process->state = ready;
         priority_queue_push(&ready_queue, process->priority, pid);
         break;
@@ -303,7 +304,8 @@ ProcessIdT simulator_create_process_with_priority(EvaluatorCodeT const code, Pri
   processes[index].id = pid;  // 设置进程ID（重要：确保ID匹配）
   processes[index].state = ready;
   processes[index].code = code;
-  processes[index].priority = priority;  // 设置进程优先级
+  processes[index].priority = priority;  // 设置进程当前优先级
+  processes[index].initial_priority = priority;  // 保存初始优先级
   processes[index].PC = 0;
   processes[index].cpu_time = 0;
   processes[index].reason = reason_timeslice_ended;
@@ -332,8 +334,9 @@ ProcessIdT simulator_create_process_with_priority(EvaluatorCodeT const code, Pri
 // 参数: code - 要执行的代码（EvaluatorCodeT）
 // 返回: 新创建的进程 ID（0 表示失败）
 ProcessIdT simulator_create_process(EvaluatorCodeT const code) {
-  // 默认优先级为 0（最高优先级）
-  return simulator_create_process_with_priority(code, 0);
+  // 从 0 到 max_priority_level 中随机选择一个优先级
+  PriorityT random_priority = (PriorityT)(rand() % (max_priority_level + 1));
+  return simulator_create_process_with_priority(code, random_priority);
 }
 
 // 释放进程槽（内部辅助函数）
@@ -536,4 +539,42 @@ void simulator_event_terminate() {
 // 选择一个低优先级的就绪进程，提升其优先级级别
 // 由 booster_daemon 定期调用
 void simulator_boost_priority() {
+  // 遍历所有进程，找到优先级最低的就绪进程
+  // 注意：优先级值越小优先级越高，所以优先级最低 = priority 值最大
+  ProcessT* candidate = NULL;
+  PriorityT highest_priority_value = 0;  // 初始化为最小值，用于找 priority 值最大的进程
+  
+  for (int i = 0; i < max_processes; i++) {
+    ProcessT* process = &processes[i];
+    
+    // 只考虑就绪状态的进程，且 priority 值大于当前候选进程（即优先级更低）
+    // 不能已经是最高优先级（priority = 0）
+    if (process->state == ready && 
+        process->priority > highest_priority_value && 
+        process->priority > 0) {  // 不能已经是最高优先级（priority = 0）
+      candidate = process;
+      highest_priority_value = process->priority;
+    }
+  }
+  
+  // 如果找到了候选进程，提升其优先级
+  if (candidate != NULL) {
+    PriorityT old_priority = candidate->priority;
+    candidate->priority = old_priority - 1;  // 提升优先级：减小 priority 值（数值越小优先级越高）
+    
+    // 如果进程在就绪队列中，需要将其移除并重新加入（以新优先级）
+    // 注意：由于 priority_queue 没有提供按进程 ID 移除的功能，
+    // 我们只能等待进程自然被调度，或者通过其他方式处理
+    // 实际上，由于优先级队列是按优先级排序的，当进程下次被调度时，
+    // 会以新优先级运行。但为了确保立即生效，我们需要将其从队列中移除并重新加入。
+    
+    // 由于无法直接从 priority_queue 中移除特定进程，
+    // 我们只能等待进程自然被调度，或者提升已经在队列中的进程的优先级
+    // 当进程下次被调度时，会以新优先级运行
+    
+    char message[256];
+    snprintf(message, sizeof(message), "Process %d priority boosted from %u to %u", 
+             candidate->id, old_priority, candidate->priority);
+    logger_write(message);
+  }
 }
