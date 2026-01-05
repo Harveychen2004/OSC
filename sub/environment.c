@@ -71,14 +71,49 @@ void environment_start(unsigned int thread_count_param,
 	assert(cpu_threads != NULL);
 	assert(io_threads != NULL);
 
+	// create CPU threads
 	for (unsigned int i = 0; i < env_thread_count; i++) {
 		int ret = pthread_create(&cpu_threads[i], NULL, terminating_routine, NULL);
-		assert(ret == 0);
+		if (ret != 0) {
+			char thread_name[64];
+			snprintf(thread_name, sizeof(thread_name), "CPU thread %u", i);
+			log_pthread_create_error(ret, thread_name);
+			// cleanup already created threads
+			for (unsigned int j = 0; j < i; j++) {
+				pthread_cancel(cpu_threads[j]);
+				pthread_join(cpu_threads[j], NULL);
+			}
+			checked_free(cpu_threads);
+			checked_free(io_threads);
+			cpu_threads = NULL;
+			io_threads = NULL;
+			abort();
+		}
 	}
 
+	// create IO threads
 	for (unsigned int i = 0; i < env_thread_count; i++) {
 		int ret = pthread_create(&io_threads[i], NULL, blocking_routine, NULL);
-		assert(ret == 0);
+		if (ret != 0) {
+			char thread_name[64];
+			snprintf(thread_name, sizeof(thread_name), "IO thread %u", i);
+			log_pthread_create_error(ret, thread_name);
+			// cleanup CPU threads
+			for (unsigned int j = 0; j < env_thread_count; j++) {
+				pthread_cancel(cpu_threads[j]);
+				pthread_join(cpu_threads[j], NULL);
+			}
+			// cleanup already created IO threads
+			for (unsigned int j = 0; j < i; j++) {
+				pthread_cancel(io_threads[j]);
+				pthread_join(io_threads[j], NULL);
+			}
+			checked_free(cpu_threads);
+			checked_free(io_threads);
+			cpu_threads = NULL;
+			io_threads = NULL;
+			abort();
+		}
 	}
 }
 

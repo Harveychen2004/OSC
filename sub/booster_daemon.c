@@ -38,8 +38,7 @@ void booster_daemon_start(useconds_t interval) {
     booster_daemon_terminated = 0;
     debug_mutex_unlock(&booster_daemon_mutex, "booster_daemon_mutex (start, init)");
     
-    int ret = pthread_create(&booster_daemon_thread, NULL, booster_daemon_routine, NULL);
-    assert(ret == 0);
+    checked_pthread_create(&booster_daemon_thread, NULL, booster_daemon_routine, NULL, "booster daemon");
     
     debug_mutex_lock(&booster_daemon_mutex, "booster_daemon_mutex (start, mark_created)");
     booster_daemon_thread_created = 1;

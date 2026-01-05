@@ -138,7 +138,21 @@ void simulator_start(int thread_count, int max_procs, PriorityT max_pri_level) {
   for (int i = 0; i < thread_count; i++) {
     thread_ids[i] = i;
     int ret = pthread_create(&worker_threads[i], NULL, simulator_routine, &thread_ids[i]);
-    assert(ret == 0);
+    if (ret != 0) {
+      char thread_name[64];
+      snprintf(thread_name, sizeof(thread_name), "worker thread %d", i);
+      log_pthread_create_error(ret, thread_name);
+      // cleanup already created threads
+      priority_queue_terminate(&ready_queue);
+      for (int j = 0; j < i; j++) {
+        pthread_join(worker_threads[j], NULL);
+      }
+      checked_free(worker_threads);
+      checked_free(thread_ids);
+      worker_threads = NULL;
+      thread_ids = NULL;
+      abort();
+    }
   }
 }
 

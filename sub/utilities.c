@@ -5,6 +5,8 @@
 #include <stdio.h>
 #include <pthread.h>
 #include <stdarg.h>
+#include <string.h>
+#include <errno.h>
 
 // malloc with check - abort if fails
 void* checked_malloc(size_t size) {
@@ -85,4 +87,20 @@ void debug_sem_post(sem_t* sem, const char* format, ...) {
   sem_post(sem);
   snprintf(msg, sizeof(msg), "[TID:%lu] SEM_POST: posted semaphore (%s)", (unsigned long)tid, context);
   debug_write(msg);
+}
+
+// log pthread_create error
+void log_pthread_create_error(int ret, const char* thread_name) {
+  char msg[512];
+  snprintf(msg, sizeof(msg), "ERROR: Failed to create %s thread: %s (system resource limit reached)", thread_name, strerror(ret));
+  logger_write(msg);
+}
+
+// check pthread_create result and log error if failed, then abort
+void checked_pthread_create(pthread_t* thread, const pthread_attr_t* attr, void* (*start_routine)(void*), void* arg, const char* thread_name) {
+  int ret = pthread_create(thread, attr, start_routine, arg);
+  if (ret != 0) {
+    log_pthread_create_error(ret, thread_name);
+    abort();
+  }
 }

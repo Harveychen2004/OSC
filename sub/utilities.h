@@ -20,5 +20,7 @@ void debug_mutex_lock(pthread_mutex_t* mutex, const char* format, ...);
 void debug_mutex_unlock(pthread_mutex_t* mutex, const char* format, ...);
 void debug_sem_wait(sem_t* sem, const char* format, ...);
 void debug_sem_post(sem_t* sem, const char* format, ...);
+void log_pthread_create_error(int ret, const char* thread_name);
+void checked_pthread_create(pthread_t* thread, const pthread_attr_t* attr, void* (*start_routine)(void*), void* arg, const char* thread_name);
 
 #endif

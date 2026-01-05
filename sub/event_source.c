@@ -39,8 +39,7 @@ void event_source_start(useconds_t interval) {
     event_source_terminated = 0;
     debug_mutex_unlock(&event_source_mutex, "event_source_mutex (start, init)");
     
-    int ret = pthread_create(&event_source_thread, NULL, event_source_routine, NULL);
-    assert(ret == 0);
+    checked_pthread_create(&event_source_thread, NULL, event_source_routine, NULL, "event source");
     
     debug_mutex_lock(&event_source_mutex, "event_source_mutex (start, mark_created)");
     event_source_thread_created = 1;
