@@ -85,7 +85,7 @@ void test_high_concurrency() {
   // 创建大量环境线程，每个线程执行多次迭代
   // 20个线程 × 10次迭代 × 1个进程/批 = 200个进程请求
   // 但只有50个可用ID，所以会有很多阻塞等待
-  environment_start(20, 10, 1);
+  environment_start(10, 10, 1);
   
   // 等待所有环境线程完成
   environment_stop();

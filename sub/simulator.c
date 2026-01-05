@@ -404,7 +404,6 @@ void simulator_wait(ProcessIdT pid) {
 void simulator_event() {
   ProcessIdT pid;
   
-  // 从阻塞队列中弹出进程（会按优先级弹出，高优先级先被唤醒）
   int pop_result = priority_queue_pop(&blocked_queue, &pid);
   
   // 如果没有阻塞的进程，直接返回
@@ -424,6 +423,10 @@ void simulator_event() {
   // 将进程状态改为就绪，并移回就绪队列（保持原有优先级）
   process->state = ready;
   priority_queue_push(&ready_queue, process->priority, pid);
+
+  char message[256];
+  snprintf(message, sizeof(message), "Process %d blocked to ready", pid);
+  logger_write(message);
 }
 
 // 处理 I/O 终止事件

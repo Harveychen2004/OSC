@@ -1,3 +1,8 @@
+# 忽略所有 .pyc 文件
+MUTEX_ANALYSIS.md
+SIMULATOR_ENVIRONMENT_RELATIONSHIP.md
+THREAD_LIMIT_ANALYSIS.md
+
 # 常规插件
 .DS_Store
 .vscode
