@@ -30,7 +30,7 @@ void debug_mutex_lock(pthread_mutex_t* mutex, const char* format, ...) {
   vsnprintf(context, sizeof(context), format, args);
   va_end(args);
   
-  char msg[256];
+  char msg[512];  // 增加缓冲区大小以避免截断
   pthread_t tid = pthread_self();
   snprintf(msg, sizeof(msg), "[TID:%lu] LOCK: attempting to acquire mutex (%s)", (unsigned long)tid, context);
   debug_write(msg);
@@ -48,7 +48,7 @@ void debug_mutex_unlock(pthread_mutex_t* mutex, const char* format, ...) {
   vsnprintf(context, sizeof(context), format, args);
   va_end(args);
   
-  char msg[256];
+  char msg[512];  // 增加缓冲区大小以避免截断
   pthread_t tid = pthread_self();
   snprintf(msg, sizeof(msg), "[TID:%lu] UNLOCK: releasing mutex (%s)", (unsigned long)tid, context);
   debug_write(msg);
@@ -66,7 +66,7 @@ void debug_sem_wait(sem_t* sem, const char* format, ...) {
   vsnprintf(context, sizeof(context), format, args);
   va_end(args);
   
-  char msg[256];
+  char msg[512];  // 增加缓冲区大小以避免截断
   pthread_t tid = pthread_self();
   snprintf(msg, sizeof(msg), "[TID:%lu] SEM_WAIT: waiting for semaphore (%s)", (unsigned long)tid, context);
   debug_write(msg);
@@ -84,7 +84,7 @@ void debug_sem_post(sem_t* sem, const char* format, ...) {
   vsnprintf(context, sizeof(context), format, args);
   va_end(args);
   
-  char msg[256];
+  char msg[512];  // 增加缓冲区大小以避免截断
   pthread_t tid = pthread_self();
   snprintf(msg, sizeof(msg), "[TID:%lu] SEM_POST: posting semaphore (%s)", (unsigned long)tid, context);
   debug_write(msg);
