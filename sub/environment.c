@@ -9,6 +9,8 @@
 #include <stdio.h>
 #include <stdlib.h>  
 #include <time.h>
+#include <errno.h>
+#include <string.h>
 
 // 环境线程函数
 // 每个环境线程执行指定次数的迭代，每次迭代创建一批进程并等待它们完成
@@ -62,11 +64,36 @@ void environment_start(unsigned int thread_count_param,
 	threads = (pthread_t*)checked_malloc(sizeof(pthread_t) * env_thread_count);
 	
 	// 创建所有环境线程
+	unsigned int threads_created = 0;  // 跟踪成功创建的线程数量
 	for(unsigned int i = 0; i < env_thread_count; i++) {
 		// 注意：terminating_routine 不需要参数，传递 NULL
 		// 如果需要线程 ID，可以传递 &thread_ids[i]，但当前实现不需要
 		int ret = pthread_create(&threads[i], NULL, terminating_routine, NULL);
-		assert(ret == 0);
+		if (ret != 0) {
+			// pthread_create 失败，通常是系统资源限制（EAGAIN）
+			// 打印详细的错误信息
+			fprintf(stderr, "\nError: Failed to create environment thread %u/%u\n", i, env_thread_count);
+			fprintf(stderr, "  Error code: %d (%s)\n", ret, strerror(ret));
+			fprintf(stderr, "  Successfully created: %u threads\n", threads_created);
+			fprintf(stderr, "\nThis is likely due to system resource limits:\n");
+			fprintf(stderr, "  - Thread limit per process/user\n");
+			fprintf(stderr, "  - Process limit per user\n");
+			fprintf(stderr, "  - Memory limit (each thread needs stack space)\n");
+			fprintf(stderr, "\nSuggestions:\n");
+			fprintf(stderr, "  1. Reduce the number of environment threads in the test\n");
+			fprintf(stderr, "  2. Check system limits: ulimit -u (max processes)\n");
+			fprintf(stderr, "  3. Check available memory\n");
+			
+			// 更新实际创建的线程数量
+			env_thread_count = threads_created;
+			
+			// 注意：已创建的线程会继续运行，environment_stop 会等待它们完成
+			// 不需要取消它们，让它们自然完成
+			
+			// 使用断言失败，但提供更清晰的错误信息
+			assert(ret == 0 && "pthread_create failed - system resource limit reached");
+		}
+		threads_created++;  // 成功创建，增加计数
 	}
 }
 
