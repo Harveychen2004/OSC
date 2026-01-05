@@ -4,11 +4,11 @@
 #include <unistd.h>
 #include <pthread.h>
 
-static pthread_t booster_daemon_thread;
-static int booster_daemon_thread_created = 0;
-static int booster_daemon_terminated = 0;
-static pthread_mutex_t booster_daemon_mutex = PTHREAD_MUTEX_INITIALIZER;
-static useconds_t booster_daemon_interval = 0;
+extern pthread_t booster_daemon_thread;
+extern int booster_daemon_thread_created;
+extern int booster_daemon_terminated;
+extern pthread_mutex_t booster_daemon_mutex;
+extern useconds_t booster_daemon_interval;
 
 void* booster_daemon_routine(void* arg);
 void booster_daemon_start(useconds_t interval);

@@ -6,6 +6,12 @@
 #include <time.h>
 #include <assert.h>
 
+pthread_t event_source_thread;
+int event_source_thread_created = 0;
+int event_source_terminated = 0;
+pthread_mutex_t event_source_mutex = PTHREAD_MUTEX_INITIALIZER;
+useconds_t event_source_interval = 0;
+
 void* event_source_routine(void* arg) {
     useconds_t interval = event_source_interval;
     assert(interval > 0);

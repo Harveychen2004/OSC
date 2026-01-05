@@ -3,11 +3,11 @@
 
 #include <pthread.h>
 
-static pthread_t* cpu_threads;
-static pthread_t* io_threads;
-static unsigned int env_thread_count;
-static unsigned int env_iterations;
-static unsigned int env_batch_size;
+extern pthread_t* cpu_threads;
+extern pthread_t* io_threads;
+extern unsigned int env_thread_count;
+extern unsigned int env_iterations;
+extern unsigned int env_batch_size;
 
 void environment_start(unsigned int thread_count,
 		       unsigned int iterations,

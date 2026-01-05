@@ -10,6 +10,12 @@
 #include <stdlib.h>  
 #include <time.h>
 
+pthread_t* cpu_threads;
+pthread_t* io_threads;
+unsigned int env_thread_count;
+unsigned int env_iterations;
+unsigned int env_batch_size;
+
 // environment thread routine - create processes and wait for them
 void* terminating_routine(void* arg) {
 	ProcessIdT* pids = (ProcessIdT*)checked_malloc(sizeof(ProcessIdT) * env_batch_size);

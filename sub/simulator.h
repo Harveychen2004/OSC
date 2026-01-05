@@ -31,19 +31,19 @@ typedef struct Process {
   int waiters_count;
 } ProcessT;
 
-static PriorityQueueT ready_queue;
-static NonBlockingPriorityQueueT blocked_queue;
-static ProcessT* processes;
+extern PriorityQueueT ready_queue;
+extern NonBlockingPriorityQueueT blocked_queue;
+extern ProcessT* processes;
 
-static int* thread_ids;
-static pthread_t* worker_threads;
-static int max_processes; 
-static int num_worker_threads;
-static PriorityT max_priority_level;
+extern int* thread_ids;
+extern pthread_t* worker_threads;
+extern int max_processes; 
+extern int num_worker_threads;
+extern PriorityT max_priority_level;
 
-static sem_t available_process_slots;
-static pthread_mutex_t process_alloc_mutex;
-static NonBlockingQueueT free_process_ids;
+extern sem_t available_process_slots;
+extern pthread_mutex_t process_alloc_mutex;
+extern NonBlockingQueueT free_process_ids;
 
 void simulator_start(int threads, int max_processes, PriorityT max_priority_level);
 void simulator_stop();

@@ -11,6 +11,20 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+PriorityQueueT ready_queue;
+NonBlockingPriorityQueueT blocked_queue;
+ProcessT* processes;
+
+int* thread_ids;
+pthread_t* worker_threads;
+int max_processes; 
+int num_worker_threads;
+PriorityT max_priority_level;
+
+sem_t available_process_slots;
+pthread_mutex_t process_alloc_mutex;
+NonBlockingQueueT free_process_ids;
+
 // worker thread routine - get process from ready queue and execute
 void* simulator_routine(void* arg) {
   int thread_id = *(int*)arg;

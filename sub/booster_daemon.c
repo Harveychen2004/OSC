@@ -5,6 +5,12 @@
 #include <pthread.h>
 #include <assert.h>
 
+pthread_t booster_daemon_thread;
+int booster_daemon_thread_created = 0;
+int booster_daemon_terminated = 0;
+pthread_mutex_t booster_daemon_mutex = PTHREAD_MUTEX_INITIALIZER;
+useconds_t booster_daemon_interval = 0;
+
 void* booster_daemon_routine(void* arg) {
     useconds_t interval = booster_daemon_interval;
     assert(interval > 0);
