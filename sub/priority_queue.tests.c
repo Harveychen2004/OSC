@@ -100,11 +100,9 @@ void test_terminate1() {
 
 void* priority_queue_pop_thread(void* arg) {
   ThreadData* data = (ThreadData*)arg;
-  PriorityQueueT* queue = (PriorityQueueT*)data->queue;  // 转换为具体类型
+  PriorityQueueT* queue = (PriorityQueueT*)data->queue;
   unsigned int value;
-  // 标记线程已准备好并开始等待
   data->ready = 1;
-  // 从空队列中 pop，应该阻塞等待
   data->result = priority_queue_pop(queue, &value);
   // return NULL to indicates thread execution success
   return NULL;
@@ -116,44 +114,30 @@ void test_terminate2() {
   assert(queue);
   priority_queue_create(queue, MAX_PRIORITY_LEVELS);
   
-  // 确保队列为空
   assert(priority_queue_empty(queue));
   
-  // 准备线程数据
   ThreadData data;
-  data.queue = queue;  // 使用 void* 存储 BlockingQueueT*
-  data.result = -1;    // 初始化为无效值
+  data.queue = queue;
+  data.result = -1;
   data.ready = 0;
   
-  // 创建工作线程，该线程会在空队列上阻塞等待
   pthread_t thread_blocking;
   int ret = pthread_create(&thread_blocking, NULL, priority_queue_pop_thread, &data);
   assert(ret == 0);
   
-  // 等待线程准备好并开始等待
-  // 使用简单的忙等待（在实际应用中可能需要更优雅的同步）
   while (data.ready == 0) {
-    usleep(1000);  // 等待 1ms
+    usleep(1000);
   }
   
-  // 给线程一点时间确保它已经进入等待状态
-  usleep(5000);  // 等待 5ms
+  usleep(5000);
   
-  // 现在调用 terminate，应该唤醒等待的线程
   priority_queue_terminate(queue);
   
-  // 等待线程完成
   ret = pthread_join(thread_blocking, NULL);
   assert(ret == 0);
   
-  // 验证：线程应该被唤醒，并且 pop 返回非零（失败）
-  // 根据规范，terminate 后 pop 应该失败并返回非零
   assert(data.result != 0);
-  
-  // 验证队列仍然为空（terminate 不会改变队列内容）
   assert(priority_queue_empty(queue));
-  
-  // 清理
   priority_queue_destroy(queue);
   checked_free(queue);
 }
@@ -164,41 +148,29 @@ void test_terminate3() {
   assert(queue);
   priority_queue_create(queue, MAX_PRIORITY_LEVELS);
   
-  // 确保队列为空
   assert(priority_queue_empty(queue));
   
-  // 准备线程数据
   ThreadData data;
-  data.queue = queue;  // 使用 void* 存储 PriorityQueueT*
-  data.result = -1;    // 初始化为无效值
+  data.queue = queue;
+  data.result = -1;
   data.ready = 0;
   
-  // 创建工作线程，该线程会在空队列上阻塞等待
   pthread_t thread_blocking;
   int ret = pthread_create(&thread_blocking, NULL, priority_queue_pop_thread, &data);
   assert(ret == 0);
   
-  // 等待线程准备好并开始等待
-  // 使用简单的忙等待（在实际应用中可能需要更优雅的同步）
   while (data.ready == 0) {
-    usleep(1000);  // 等待 1ms
+    usleep(1000);
   }
   
-  // 给线程一点时间确保它已经进入等待状态
-  usleep(5000);  // 等待 5ms
+  usleep(5000);
   
-  // 现在调用 push，应该唤醒等待的线程
   priority_queue_push(queue, 0, 101);
   
-  // 等待线程完成
   ret = pthread_join(thread_blocking, NULL);
-  assert(ret == 0);  // pthread_join 成功应该返回 0
+  assert(ret == 0);
  
-  // 验证：线程应该被唤醒，并且 pop 成功返回 0
-  // push 后队列有元素，pop 应该成功
   assert(data.result == 0);
-  
-  // 清理
   priority_queue_destroy(queue);
   checked_free(queue);
 }

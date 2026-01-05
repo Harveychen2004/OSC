@@ -23,7 +23,7 @@ void test_empty_creation_destruction() {
   assert(non_blocking_queue_empty(queue));
   assert(non_blocking_queue_length(queue) == 0);
   non_blocking_queue_destroy(queue);
-  free(queue);  // 释放分配的内存
+  free(queue);
 }
 
 void test_push() {
@@ -37,7 +37,7 @@ void test_push() {
   non_blocking_queue_push(queue, 202);
   assert(non_blocking_queue_length(queue) == 2);
   non_blocking_queue_destroy(queue);
-  free(queue);  // 释放分配的内存
+  free(queue);
 }
 
 void test_pop() {
@@ -48,12 +48,12 @@ void test_pop() {
   non_blocking_queue_push(queue, 101);
   non_blocking_queue_push(queue, 202);
   non_blocking_queue_push(queue, 303);
-  unsigned int value;  // 使用变量而不是未初始化的指针
-  assert(non_blocking_queue_pop(queue, &value) == 0);  // 传递变量的地址
+  unsigned int value;
+  assert(non_blocking_queue_pop(queue, &value) == 0);
   assert(value == 101);
   assert(non_blocking_queue_length(queue) == 2);
   non_blocking_queue_destroy(queue);
-  free(queue);  // 释放分配的内存
+  free(queue);
 }
 
 void test_queue_length() {
@@ -66,7 +66,7 @@ void test_queue_length() {
   non_blocking_queue_push(queue, 303);
   assert(non_blocking_queue_length(queue) == 3);
   non_blocking_queue_destroy(queue);
-  free(queue);  // 释放分配的内存
+  free(queue);
 }
 
 
