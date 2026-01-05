@@ -127,9 +127,13 @@ int main() {
   printf("Running environment tests...\n\n");
   
   test_normal_operation();
+  usleep(100000);
   test_large_batch_size();
+  usleep(100000);
   test_high_concurrency();
+  usleep(100000);
   test_process_id_exhaustion();
+  usleep(100000);
   
   printf("\nAll environment tests passed!\n");
   return 0;
