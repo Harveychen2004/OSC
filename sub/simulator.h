@@ -34,7 +34,7 @@ typedef struct Process {
 } ProcessT;
 
 static PriorityQueueT ready_queue;   // 就绪队列：使用优先级队列实现优先级调度
-static PriorityQueueT blocked_queue; // 阻塞队列：使用优先级队列存储等待 I/O 的进程（也支持优先级）
+static NonBlockingPriorityQueueT blocked_queue; // 阻塞队列：使用非阻塞优先级队列存储等待 I/O 的进程（也支持优先级，但不阻塞）
 static ProcessT* processes;
 
 static int* thread_ids;             // 线程标识号数组（用于传递给线程函数）

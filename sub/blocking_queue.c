@@ -7,13 +7,13 @@
 // 通过多次调用 sem_post 来唤醒所有等待的线程（最多唤醒 MAX_WAITING_THREADS 个）
 void blocking_queue_terminate(BlockingQueueT* queue) {
   assert(queue);
-  pthread_mutex_lock(&queue->mutex);
+  debug_mutex_lock(&queue->mutex, "blocking_queue->mutex (terminate)");
   queue->terminated = 1;
-  pthread_mutex_unlock(&queue->mutex);
+  debug_mutex_unlock(&queue->mutex, "blocking_queue->mutex (terminate)");
   
   // 多次调用 sem_post 来唤醒所有等待的线程
   for (int i = 0; i < MAX_WAITING_THREADS; i++) {
-    sem_post(&queue->sem);
+    debug_sem_post(&queue->sem, "blocking_queue->sem (terminate, %d/%d)", i+1, MAX_WAITING_THREADS);
   }
 }
 
@@ -40,12 +40,12 @@ void blocking_queue_destroy(BlockingQueueT* queue) {
 // 需要线程安全地添加元素，并唤醒等待的线程
 void blocking_queue_push(BlockingQueueT* queue, unsigned int value) {
   assert(queue);
-  pthread_mutex_lock(&queue->mutex);
+  debug_mutex_lock(&queue->mutex, "blocking_queue->mutex (push, value=%u)", value);
   list_append(queue->list_ptr, value);
-  pthread_mutex_unlock(&queue->mutex);
+  debug_mutex_unlock(&queue->mutex, "blocking_queue->mutex (push, value=%u)", value);
   
   // 增加信号量，唤醒一个等待的线程
-  sem_post(&queue->sem);
+  debug_sem_post(&queue->sem, "blocking_queue->sem (push, value=%u)", value);
 }
 
 // 从队列中弹出一个值（阻塞）
@@ -56,9 +56,9 @@ int blocking_queue_pop(BlockingQueueT* queue, unsigned int* value) {
   assert(value);
   
   // 先检查是否已终止
-  pthread_mutex_lock(&queue->mutex);
+  debug_mutex_lock(&queue->mutex, "blocking_queue->mutex (pop, check)");
   if (queue->terminated) {
-    pthread_mutex_unlock(&queue->mutex);
+    debug_mutex_unlock(&queue->mutex, "blocking_queue->mutex (pop, terminated)");
     return 1;  // 返回 1 表示队列已终止
   }
   
@@ -66,43 +66,55 @@ int blocking_queue_pop(BlockingQueueT* queue, unsigned int* value) {
   // 注意：我们不需要等待信号量，因为元素已经存在
   if (!list_empty(queue->list_ptr)) {
     *value = list_pop_front(queue->list_ptr);
-    pthread_mutex_unlock(&queue->mutex);
+    debug_mutex_unlock(&queue->mutex, "blocking_queue->mutex (pop, immediate, value=%u)", *value);
     return 0;  // 返回 0 表示成功
   }
   
   // 队列为空，需要等待
-  pthread_mutex_unlock(&queue->mutex);
+  debug_mutex_unlock(&queue->mutex, "blocking_queue->mutex (pop, before wait)");
   
-  // 等待信号量（如果队列为空，会阻塞在这里）
-  sem_wait(&queue->sem);
-  
-  // 被唤醒后，检查是否因为终止而唤醒
-  pthread_mutex_lock(&queue->mutex);
-  if (queue->terminated) {
-    pthread_mutex_unlock(&queue->mutex);
-    return 1;  // 返回 1 表示队列已终止
+  // 使用循环，直到成功弹出或队列终止
+  // 因为多个线程可能同时被唤醒，但只有一个能弹出元素
+  while (1) {
+    // 等待信号量（如果队列为空，会阻塞在这里）
+    debug_sem_wait(&queue->sem, "blocking_queue->sem (pop)");
+    
+    // 被唤醒后，检查是否因为终止而唤醒
+    debug_mutex_lock(&queue->mutex, "blocking_queue->mutex (pop, after wait)");
+    if (queue->terminated) {
+      debug_mutex_unlock(&queue->mutex, "blocking_queue->mutex (pop, terminated after wait)");
+      return 1;  // 返回 1 表示队列已终止
+    }
+    
+    // 检查队列是否为空（可能被其他线程弹空了）
+    if (!list_empty(queue->list_ptr)) {
+      // 队列不为空，正常弹出元素
+      *value = list_pop_front(queue->list_ptr);
+      debug_mutex_unlock(&queue->mutex, "blocking_queue->mutex (pop, after wait, value=%u)", *value);
+      return 0;  // 返回 0 表示成功
+    }
+    
+    // 队列为空（被其他线程弹空了），释放锁，继续等待
+    debug_mutex_unlock(&queue->mutex, "blocking_queue->mutex (pop, empty after wait)");
+    // 循环继续，再次等待信号量
   }
-  
-  // 正常弹出元素
-  *value = list_pop_front(queue->list_ptr);
-  pthread_mutex_unlock(&queue->mutex);
-  return 0;  // 返回 0 表示成功
 }
+
 
 // 检查队列是否为空
 int blocking_queue_empty(BlockingQueueT* queue) {
   assert(queue);
-  pthread_mutex_lock(&queue->mutex);
+  debug_mutex_lock(&queue->mutex, "blocking_queue->mutex (empty)");
   int empty = list_empty(queue->list_ptr);
-  pthread_mutex_unlock(&queue->mutex);
+  debug_mutex_unlock(&queue->mutex, "blocking_queue->mutex (empty, result=%d)", empty);
   return empty;
 }
 
 // 获取队列长度
 int blocking_queue_length(BlockingQueueT* queue) {
   assert(queue);
-  pthread_mutex_lock(&queue->mutex);
+  debug_mutex_lock(&queue->mutex, "blocking_queue->mutex (length)");
   int length = list_length(queue->list_ptr);
-  pthread_mutex_unlock(&queue->mutex);
+  debug_mutex_unlock(&queue->mutex, "blocking_queue->mutex (length, result=%d)", length);
   return length;
 }

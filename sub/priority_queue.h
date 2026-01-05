@@ -12,9 +12,10 @@
 #include "list.h"
 #include <semaphore.h>
 #include "blocking_queue.h"
+#include "non_blocking_queue.h"
 
 
-// 优先级队列结构体
+// 优先级队列结构体（基于阻塞队列）
 // 包含多个子队列，每个子队列对应一个优先级级别
 // 高优先级的元素会先被弹出
 typedef struct PriorityQueue {
@@ -23,6 +24,15 @@ typedef struct PriorityQueue {
   sem_t sem;                        // 优先级队列自己的信号量，用于阻塞等待
   int terminated;                   // 表示优先级队列是否被终止
 } PriorityQueueT;
+
+// 非阻塞优先级队列结构体（基于非阻塞队列）
+// 包含多个子队列，每个子队列对应一个优先级级别
+// 高优先级的元素会先被弹出
+// 用于 blocked_queue，避免阻塞 event_source_routine
+typedef struct NonBlockingPriorityQueue {
+  unsigned int num_priority_levels; // 优先级队列的数量（优先级级别的数量）
+  NonBlockingQueueT* queues[MAX_PRIORITY_LEVELS]; // 优先级队列数组
+} NonBlockingPriorityQueueT;
 
 // 优先级类型：无符号整数，数值越小优先级越高（或根据实现而定）
 typedef unsigned int PriorityT;
@@ -66,5 +76,32 @@ void priority_queue_terminate(PriorityQueueT* priority_queue);
 /* End of standard interface */
 
 /* You may add functions to the queue interface if required */
+
+// 非阻塞地从优先级队列中弹出一个值
+// 如果队列为空，立即返回 1，不阻塞
+// 参数: queue - 目标优先级队列
+//      value - 用于存储弹出值的指针
+// 返回: 0 如果成功弹出值，1 如果队列为空
+int priority_queue_try_pop(PriorityQueueT* queue, unsigned int* value);
+
+// 非阻塞优先级队列接口（用于 blocked_queue）
+// 创建并初始化非阻塞优先级队列
+void non_blocking_priority_queue_create(NonBlockingPriorityQueueT* queue, unsigned int number_of_queues);
+
+// 销毁非阻塞优先级队列并释放所有资源
+void non_blocking_priority_queue_destroy(NonBlockingPriorityQueueT* queue);
+
+// 向指定优先级的队列中推入一个值
+void non_blocking_priority_queue_push(NonBlockingPriorityQueueT* queue, PriorityT level, unsigned int value);
+
+// 从非阻塞优先级队列中弹出一个值（非阻塞）
+// 返回: 0 如果成功弹出值，1 如果队列为空
+int non_blocking_priority_queue_pop(NonBlockingPriorityQueueT* queue, unsigned int* value);
+
+// 检查非阻塞优先级队列是否为空
+int non_blocking_priority_queue_empty(NonBlockingPriorityQueueT* queue);
+
+// 获取非阻塞优先级队列的总长度
+int non_blocking_priority_queue_length(NonBlockingPriorityQueueT* queue);
 
 #endif

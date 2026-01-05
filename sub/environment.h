@@ -3,7 +3,8 @@
 
 #include <pthread.h>
 
-static pthread_t* threads;
+static pthread_t* cpu_threads;
+static pthread_t* io_threads;
 static unsigned int env_thread_count;  // 环境线程数量（避免与参数名冲突）
 static unsigned int env_iterations;     // 每个线程的迭代次数
 static unsigned int env_batch_size;     // 每批创建的进程数量
@@ -23,5 +24,7 @@ void environment_start(unsigned int thread_count,
 void environment_stop();
 
 void* terminating_routine(void* arg);
+
+void* blocking_routine(void* arg);
 
 #endif

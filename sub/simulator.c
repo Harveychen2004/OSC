@@ -70,7 +70,13 @@ void* simulator_routine(void* arg) {
       case reason_blocked:
         // 进程阻塞：移到阻塞队列（使用优先级队列，保持优先级信息）
         process->state = blocked;
-        priority_queue_push(&blocked_queue, process->priority, pid);
+        non_blocking_priority_queue_push(&blocked_queue, process->priority, pid);
+        // 记录进程阻塞的日志
+        {
+          char message[256];
+          snprintf(message, sizeof(message), "Process %d blocked (PC=%u)", pid, process->PC);
+          logger_write(message);
+        }
         break;
         
       case reason_terminated:
@@ -78,7 +84,7 @@ void* simulator_routine(void* arg) {
         // 重要：必须先获取锁，再设置状态，避免竞态条件
         // 如果先设置状态再获取锁，simulator_wait 可能在获取锁之前检查状态并返回
         // 但如果在设置状态之前，simulator_wait 已经检查了状态并开始等待，就会永远阻塞
-        pthread_mutex_lock(&process->wait_mutex);
+        debug_mutex_lock(&process->wait_mutex, "process[%d]->wait_mutex (terminated)", pid);
         
         // 在锁内设置状态，确保状态检查和等待操作的原子性
         process->state = terminated;
@@ -88,10 +94,10 @@ void* simulator_routine(void* arg) {
         int waiters = process->waiters_count;  // 获取等待的线程数量
         // 唤醒所有等待的线程（精确唤醒，不会影响其他进程）
         for (int i = 0; i < waiters; i++) {
-          sem_post(&process->wait_sem);
+          debug_sem_post(&process->wait_sem, "process[%d]->wait_sem (terminated, %d/%d)", pid, i+1, waiters);
         }
         process->waiters_count = 0;  // 重置等待计数
-        pthread_mutex_unlock(&process->wait_mutex);
+        debug_mutex_unlock(&process->wait_mutex, "process[%d]->wait_mutex (terminated)", pid);
         
         // 释放进程槽（回收进程 ID）
         char message[256];
@@ -155,7 +161,7 @@ void simulator_start(int thread_count, int max_procs, PriorityT max_pri_level) {
 
   // 初始化就绪队列和阻塞队列（都使用优先级队列）
   priority_queue_create(&ready_queue, max_priority_level + 1);   // 优先级从 0 到 max_priority_level
-  priority_queue_create(&blocked_queue, max_priority_level + 1); // 阻塞队列也支持优先级
+  non_blocking_priority_queue_create(&blocked_queue, max_priority_level + 1); // 阻塞队列也支持优先级，但使用非阻塞队列
 
     // 分配工作线程数组
   // worker_threads 存储的是 pthread_t 值（线程句柄）（不是指针），所以只需要分配数组
@@ -180,14 +186,51 @@ void simulator_start(int thread_count, int max_procs, PriorityT max_pri_level) {
 // 停止模拟器并清理所有资源
 // 需要停止所有工作线程，清理所有进程，释放所有资源
 void simulator_stop() {
-  // 首先终止就绪队列和阻塞队列，唤醒所有等待的线程
-  // 这样工作线程才能从 priority_queue_pop 中退出
+  // 首先终止就绪队列，让工作线程退出
+  // 注意：此时不终止 blocked_queue，因为我们需要先处理阻塞的进程
   priority_queue_terminate(&ready_queue);
-  priority_queue_terminate(&blocked_queue);
   
   // 等待所有工作线程完成（它们会检测到队列终止并退出循环）
   for (int i = 0; i < num_worker_threads; i++) {
     pthread_join(worker_threads[i], NULL);
+  }
+  
+  // 重要：终止所有阻塞的进程（通过 simulator_event_terminate）
+  // 这确保所有阻塞的进程都被唤醒并终止
+  // 注意：必须在终止 blocked_queue 之前调用，否则无法从队列中取出进程
+  simulator_event_terminate();
+  
+  // 现在可以安全地销毁 blocked_queue（所有阻塞的进程都已经被处理）
+  // 注意：非阻塞优先级队列不需要 terminate，直接销毁即可
+  
+  // 重要：终止所有仍在运行或就绪的进程，并唤醒所有等待的线程
+  // 这确保环境线程在 simulator_wait() 中不会永远阻塞
+  if (processes != NULL) {
+    for (int i = 0; i < max_processes; i++) {
+      ProcessT* process = &processes[i];
+      
+      // 只处理已分配且未终止的进程（可能是 ready 或 running 状态）
+      if (process->state != unallocated && process->state != terminated) {
+        // 获取锁，保护状态修改和唤醒操作
+        debug_mutex_lock(&process->wait_mutex, "process[%d]->wait_mutex (stop, terminate)", process->id);
+        
+        // 将进程标记为终止
+        process->state = terminated;
+        
+        // 唤醒所有等待该进程终止的线程（simulator_wait）
+        int waiters = process->waiters_count;
+        for (int j = 0; j < waiters; j++) {
+          debug_sem_post(&process->wait_sem, "process[%d]->wait_sem (stop, terminate, %d/%d)", process->id, j+1, waiters);
+        }
+        process->waiters_count = 0;  // 重置等待计数
+        
+        // 释放锁
+        debug_mutex_unlock(&process->wait_mutex, "process[%d]->wait_mutex (stop, terminate)", process->id);
+        
+        // 释放进程槽（回收进程 ID）
+        simulator_release_process_slot(process->id);
+      }
+    }
   }
   
   // 释放线程标识号数组
@@ -224,7 +267,7 @@ void simulator_stop() {
 
   // 销毁就绪队列和阻塞队列
   priority_queue_destroy(&ready_queue);
-  priority_queue_destroy(&blocked_queue);
+  non_blocking_priority_queue_destroy(&blocked_queue);
 }
 
 // 创建一个新进程（带优先级）
@@ -236,10 +279,10 @@ ProcessIdT simulator_create_process_with_priority(EvaluatorCodeT const code, Pri
   assert(priority <= max_priority_level);
   
   // 等待可用的进程槽（如果没有可用槽位，会阻塞等待直到有槽位可用）
-  sem_wait(&available_process_slots);
+  debug_sem_wait(&available_process_slots, "available_process_slots (create_process, priority=%u)", priority);
 
   // 获取互斥锁，保护进程分配操作
-  pthread_mutex_lock(&process_alloc_mutex);
+  debug_mutex_lock(&process_alloc_mutex, "process_alloc_mutex (create_process, priority=%u)", priority);
 
   // 从空闲进程 ID 队列中弹出一个进程 ID（O(1) 操作）
   unsigned int pid_value;
@@ -271,7 +314,7 @@ ProcessIdT simulator_create_process_with_priority(EvaluatorCodeT const code, Pri
   processes[index].waiters_count = 0;
 
   // 释放互斥锁
-  pthread_mutex_unlock(&process_alloc_mutex);
+  debug_mutex_unlock(&process_alloc_mutex, "process_alloc_mutex (create_process, pid=%u)", pid);
 
   // 将进程推入就绪队列（使用指定的优先级）
   priority_queue_push(&ready_queue, priority, pid);
@@ -303,29 +346,29 @@ void simulator_release_process_slot(ProcessIdT pid) {
   int index = (int)(pid - 1);  // 将进程 ID 转换为数组索引
 
   // 获取互斥锁，保护进程释放操作
-  pthread_mutex_lock(&process_alloc_mutex);
+  debug_mutex_lock(&process_alloc_mutex, "process_alloc_mutex (release_slot, pid=%u)", pid);
   assert(processes[index].id == pid);
   assert(processes[index].state == terminated);
 
   // 确保所有等待线程都已经被唤醒（在进程终止时已经处理）
   // 在进程终止时，所有等待线程都已经被精确唤醒，wait_sem 应该已经被消耗完
   // 但为了安全，我们重置 waiters_count（虽然应该已经是 0）
-  pthread_mutex_lock(&processes[index].wait_mutex);
+  debug_mutex_lock(&processes[index].wait_mutex, "process[%d]->wait_mutex (release_slot)", pid);
   processes[index].waiters_count = 0;  // 重置等待线程计数
-  pthread_mutex_unlock(&processes[index].wait_mutex);
+  debug_mutex_unlock(&processes[index].wait_mutex, "process[%d]->wait_mutex (release_slot)", pid);
 
   // 将进程状态设为 unallocated
   processes[index].state = unallocated;
   
   // 释放互斥锁
-  pthread_mutex_unlock(&process_alloc_mutex);
+  debug_mutex_unlock(&process_alloc_mutex, "process_alloc_mutex (release_slot, pid=%u)", pid);
     
   // 将进程 ID 推回空闲队列（O(1) 操作）
   non_blocking_queue_push(&free_process_ids, pid);
   
   // 释放进程槽位（增加信号量计数）
   // 这会唤醒一个等待在 simulator_create_process 中的线程
-  sem_post(&available_process_slots);
+  debug_sem_post(&available_process_slots, "available_process_slots (release_slot, pid=%u)", pid);
 }
 
 // 等待指定进程终止
@@ -345,24 +388,24 @@ void simulator_wait(ProcessIdT pid) {
   ProcessT* process = &processes[index];
   
   // 检查进程状态（需要加锁保护，避免竞态条件）
-  pthread_mutex_lock(&process->wait_mutex);
+  debug_mutex_lock(&process->wait_mutex, "process[%d]->wait_mutex (wait)", pid);
   
   // 检查进程ID是否匹配（如果进程ID被回收并重新分配，新进程的ID可能不匹配）
   // 如果进程ID不匹配，说明进程已经被回收并重新分配，原进程已经终止
   if (process->id != pid) {
-    pthread_mutex_unlock(&process->wait_mutex);
+    debug_mutex_unlock(&process->wait_mutex, "process[%d]->wait_mutex (wait, id_mismatch)", pid);
     return;  // 进程已经被回收，说明原进程已经终止
   }
   
   // 如果进程已经终止，直接返回（不需要等待）
   if (process->state == terminated) {
-    pthread_mutex_unlock(&process->wait_mutex);
+    debug_mutex_unlock(&process->wait_mutex, "process[%d]->wait_mutex (wait, already_terminated)", pid);
     return;
   }
   
   // 如果进程状态是 unallocated，说明进程已经被回收，原进程已经终止
   if (process->state == unallocated) {
-    pthread_mutex_unlock(&process->wait_mutex);
+    debug_mutex_unlock(&process->wait_mutex, "process[%d]->wait_mutex (wait, unallocated)", pid);
     return;  // 进程已经被回收，说明原进程已经终止
   }
   
@@ -378,17 +421,17 @@ void simulator_wait(ProcessIdT pid) {
     // 进程在我们增加 waiters_count 之后、释放锁之前已经终止
     // 进程终止时可能已经读取了旧的 waiters_count，所以不会唤醒我们
     // 我们需要自己唤醒自己
-    sem_post(&process->wait_sem);  // 唤醒自己
+    debug_sem_post(&process->wait_sem, "process[%d]->wait_sem (wait, self_wake)", pid);
     process->waiters_count--;  // 减少计数（因为我们不会真正等待）
-    pthread_mutex_unlock(&process->wait_mutex);
+    debug_mutex_unlock(&process->wait_mutex, "process[%d]->wait_mutex (wait, self_wake)", pid);
     return;
   }
   
   // 释放锁后等待信号量（避免死锁）
-  pthread_mutex_unlock(&process->wait_mutex);
+  debug_mutex_unlock(&process->wait_mutex, "process[%d]->wait_mutex (wait, before_sem_wait)", pid);
   
   // 阻塞等待进程终止（信号量会在进程终止时被唤醒）
-  sem_wait(&process->wait_sem);
+  debug_sem_wait(&process->wait_sem, "process[%d]->wait_sem (wait)", pid);
   
   // 被唤醒后，等待计数已经在进程终止时被重置，不需要手动减少
   
@@ -401,12 +444,20 @@ void simulator_wait(ProcessIdT pid) {
 
 // 处理 I/O 事件
 // 从阻塞队列中取出一个进程（按优先级），将其移回就绪队列
+// 注意：如果阻塞队列为空，应该直接返回，不阻塞等待
 void simulator_event() {
   ProcessIdT pid;
   
-  int pop_result = priority_queue_pop(&blocked_queue, &pid);
+  // 先检查队列是否为空，避免不必要的操作
+  // 如果队列为空，立即返回，不阻塞
+  if (non_blocking_priority_queue_empty(&blocked_queue)) {
+    return;
+  }
   
-  // 如果没有阻塞的进程，直接返回
+  // 队列不为空，尝试弹出（非阻塞）
+  int pop_result = non_blocking_priority_queue_pop(&blocked_queue, &pid);
+  
+  // 如果队列被终止或弹出失败，直接返回
   if (pop_result != 0) {
     return;
   }
@@ -431,7 +482,54 @@ void simulator_event() {
 
 // 处理 I/O 终止事件
 // 唤醒所有阻塞的进程，使它们终止
+// 将所有阻塞的进程从 blocked_queue 中取出，标记为终止，并唤醒所有等待的线程
 void simulator_event_terminate() {
+  // 从 blocked_queue 中取出所有阻塞的进程
+  // 使用 pop 循环，直到队列为空
+  while (1) {
+    ProcessIdT pid;
+    int pop_result = non_blocking_priority_queue_pop(&blocked_queue, &pid);
+    
+    // 如果队列为空，退出循环
+    if (pop_result != 0) {
+      break;
+    }
+    
+    // 将进程 ID 转换为数组索引
+    int index = (int)(pid - 1);
+    assert(index >= 0 && index < max_processes);
+    
+    // 获取进程结构体指针
+    ProcessT* process = &processes[index];
+    
+    // 验证进程 ID 匹配和状态
+    if (process->id != pid || process->state != blocked) {
+      // 进程可能已经被其他线程处理了，继续下一个
+      continue;
+    }
+    
+    // 获取锁，保护状态修改和唤醒操作
+    debug_mutex_lock(&process->wait_mutex, "process[%d]->wait_mutex (event_terminate)", pid);
+    
+    // 将进程标记为终止
+    process->state = terminated;
+    
+    // 唤醒所有等待该进程终止的线程（simulator_wait）
+    int waiters = process->waiters_count;
+    for (int i = 0; i < waiters; i++) {
+      debug_sem_post(&process->wait_sem, "process[%d]->wait_sem (event_terminate, %d/%d)", pid, i+1, waiters);
+    }
+    process->waiters_count = 0;  // 重置等待计数
+    
+    // 释放锁
+    debug_mutex_unlock(&process->wait_mutex, "process[%d]->wait_mutex (event_terminate)", pid);
+    
+    // 释放进程槽（回收进程 ID）
+    char message[256];
+    snprintf(message, sizeof(message), "Process %d terminated (event_terminate)", pid);
+    logger_write(message);
+    simulator_release_process_slot(pid);
+  }
 }
 
 // 提升一个低优先级进程的优先级

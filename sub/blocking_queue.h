@@ -2,7 +2,7 @@
 #define _BLOCKING_QUEUE_H_
 
 #ifndef MAX_WAITING_THREADS
-#define MAX_WAITING_THREADS 1000  // 假设最多有 1000 个线程在等待
+#define MAX_WAITING_THREADS 100  // 假设最多有 100 个线程在等待
 #endif
 
 #include "list.h"
@@ -48,6 +48,7 @@ int blocking_queue_empty(BlockingQueueT* queue);
 // 参数: queue - 目标队列
 // 返回: 队列中元素的数量
 int blocking_queue_length(BlockingQueueT* queue);
+
 
 // 终止队列
 // 唤醒所有等待的线程，使它们从 blocking_queue_pop 返回非零（失败）

@@ -17,7 +17,7 @@ void test_normal_operation() {
   printf("Test: Normal operation (sufficient process IDs)\n");
   
   // 启动日志系统
-  logger_start(1, 0, 0);  // 只启用 logger_stream
+  logger_start(1, 1, 0);  // 只启用 logger_stream
   
   // 启动模拟器（足够的进程ID）
   simulator_start(2, 100, 2);  // 2个工作线程，100个最大进程，2个优先级级别
@@ -40,41 +40,12 @@ void test_normal_operation() {
   logger_stop();
 }
 
-// 测试：进程ID耗尽的情况
-// 验证当请求的进程数量超过可用ID时，environment 组件能正确处理
-void test_process_id_exhaustion() {
-  printf("Test: Process ID exhaustion (more requests than available IDs)\n");
-  
-  // 启动日志系统
-  logger_start(1, 0, 0);
-  
-  // 设置较小的最大进程数，以便快速测试耗尽情况
-  const int max_procs = 5;  // 只有 5 个可用进程ID
-  simulator_start(2, max_procs, 2);
-  
-  event_source_start(1000);
-  booster_daemon_start(1000);
-  
-  // 创建环境线程，每个线程在每次迭代中创建多个进程
-  // 10个线程 × 2次迭代 × 2个进程/批 = 40个进程请求
-  // 但只有5个可用ID，所以大部分请求会阻塞等待
-  environment_start(10, 2, 2);
-  
-  // 等待所有环境线程完成（它们会正确等待进程ID可用）
-  environment_stop();
-  
-  booster_daemon_stop();
-  event_source_stop();
-  simulator_stop();
-  logger_stop();
-}
-
 // 测试：大量并发请求
 // 验证多个环境线程同时创建进程时的正确性
 void test_high_concurrency() {
   printf("Test: High concurrency (many threads, many iterations)\n");
   
-  logger_start(1, 0, 0);
+  logger_start(1, 1, 0);
   
   // 使用中等数量的进程ID
   simulator_start(4, 50, 2);  // 4个工作线程，50个最大进程
@@ -101,7 +72,7 @@ void test_high_concurrency() {
 void test_large_batch_size() {
   printf("Test: Large batch size (many processes per batch)\n");
   
-  logger_start(1, 0, 0);
+  logger_start(1, 1, 0);
   
   // 使用足够的进程ID来支持大批量
   simulator_start(2, 100, 2);
@@ -122,13 +93,42 @@ void test_large_batch_size() {
   logger_stop();
 }
 
+// 测试：进程ID耗尽的情况
+// 验证当请求的进程数量超过可用ID时，environment 组件能正确处理
+void test_process_id_exhaustion() {
+  printf("Test: Process ID exhaustion (more requests than available IDs)\n");
+  
+  // 启动日志系统
+  logger_start(1, 1, 0);
+  
+  // 设置较小的最大进程数，以便快速测试耗尽情况
+  const int max_procs = 5;  // 只有 5 个可用进程ID
+  simulator_start(2, max_procs, 2);
+  
+  // 启动事件源（必须启动，否则阻塞的进程无法被唤醒）
+  event_source_start(1000);
+  booster_daemon_start(1000);
+  
+  // 创建环境线程，每个线程在每次迭代中创建多个进程
+  // 10个线程 × 2次迭代 × 2个进程/批 = 40个进程请求
+  // 但只有5个可用ID，所以大部分请求会阻塞等待
+  environment_start(10, 2, 2);
+  
+  // 等待所有环境线程完成（它们会正确等待进程ID可用）
+  environment_stop();
+  
+  booster_daemon_stop();
+  event_source_stop();
+  simulator_stop();
+  logger_stop();
+}
 
 int main() {
   printf("Running environment tests...\n\n");
   
   test_normal_operation();
-  test_large_batch_size();
   test_high_concurrency();
+  test_large_batch_size();
   test_process_id_exhaustion();
   
   printf("\nAll environment tests passed!\n");
